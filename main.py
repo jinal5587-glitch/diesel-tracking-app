@@ -1,10 +1,27 @@
 import streamlit as st
-from model import add_diesel, get_all_diesel, update_diesel, delete_diesel
 import pandas as pd
+import requests
+
+API_URL = "https://sheetdb.io/api/v1/7kd8hrye1fpce"
+SHEET = "diesel"
 
 st.title("🚢 Diesel Report")
 
-# --- 1. ADD KARNE WALA FORM - Sirf 1 baar ---
+# --- Data laana ---
+def get_all_diesel():
+    try:
+        r = requests.get(f"{API_URL}?sheet={SHEET}")
+        data = r.json()
+        rows = []
+        for d in data:
+            rows.append((int(d["ID"]), d["Barge Name"], d["Date"], int(float(d["Diesel"]))))
+        return rows
+    except:
+        return []
+
+rows = get_all_diesel()
+
+# --- 1. ADD KARNE WALA FORM ---
 st.subheader("New Entry of Diesel")
 with st.form("entry_form", clear_on_submit=True):
     barge = st.text_input("Enter Barge Name")
@@ -16,29 +33,27 @@ if save:
     if barge.strip() == "":
         st.warning("Please Enter Barge name..!!")
     else:
-        add_diesel(barge, str(date), diesel)
+        # Naya ID = Sabse bada ID + 1
+        new_id = max([r[0] for r in rows], default=0) + 1
+        payload = {"data": [{"ID": str(new_id), "Barge Name": barge, "Date": str(date), "Diesel": str(diesel)}]}
+        requests.post(f"{API_URL}?sheet={SHEET}", json=payload)
         st.success("All Entries Save Successfully..!!! 🎉")
         st.rerun()
 
 st.divider()
 
-# --- 2. DATA NIKALO ---
-rows = get_all_diesel()
-data = pd.DataFrame(rows, columns=["ID", "Barge Name", "Date", "Diesel"])
-
-if len(data) > 0:
+# --- 2. DATA DIKHANA ---
+if len(rows) > 0:
+    data = pd.DataFrame(rows, columns=["ID", "Barge Name", "Date", "Diesel"])
     data["Diesel"] = pd.to_numeric(data["Diesel"], errors="coerce").fillna(0)
-    # Dikhane ke liye Sr. No. 1,2,3 banayenge
     data["Sr. No."] = range(1, len(data) + 1)
 
-    # --- 3. TOTAL - Sirf 1 baar ---
     st.metric("Total Diesel", f"{int(data['Diesel'].sum())} Ltr")
 
-    # --- 4. ALL ENTRIES TABLE - Sirf 1 baar ---
     st.subheader("All Entries")
     st.dataframe(data[["Sr. No.", "Barge Name", "Date", "Diesel"]], use_container_width=True, hide_index=True)
 
-    # --- 5. EDIT / DELETE - Sirf 1 baar ---
+    # --- 3. EDIT / DELETE ---
     st.subheader("✏️ Edit / 🗑️ Delete")
     options = [f"{row[0]} - {row[1]} - {row[2]} - {row[3]} Ltr" for row in rows]
     selected = st.selectbox("which Entry you want to Update?", options)
@@ -56,23 +71,24 @@ if len(data) > 0:
             delete_btn = st.form_submit_button("🗑️ Delete Karo")
 
     if update_btn:
-        update_diesel(selected_id, new_barge, new_date, new_diesel)
+        payload = {"data": {"Barge Name": new_barge, "Date": new_date, "Diesel": str(new_diesel)}}
+        requests.put(f"{API_URL}/ID/{selected_id}?sheet={SHEET}", json=payload)
         st.success("Update ho gaya!")
         st.rerun()
     if delete_btn:
-        delete_diesel(selected_id)
+        requests.delete(f"{API_URL}/ID/{selected_id}?sheet={SHEET}")
         st.success("Delete ho gaya!")
         st.rerun()
 
     st.divider()
 
-    # --- 6. BARGE WISE TOTAL + CHART - Sirf 1 baar ---
+    # --- 4. BARGE WISE TOTAL + CHART ---
     st.subheader("Barge Wise Total")
     barge_total = data.groupby("Barge Name")["Diesel"].sum().reset_index()
     st.dataframe(barge_total, hide_index=True)
     st.bar_chart(barge_total.set_index("Barge Name"), color="#FF5733")
 
-    # --- 7. DOWNLOAD - Sirf 1 baar ---
+    # --- 5. DOWNLOAD ---
     st.download_button("Download Report as CSV", data[["Barge Name", "Date", "Diesel"]].to_csv(index=False), "diesel_report.csv", "text/csv")
 
 else:
