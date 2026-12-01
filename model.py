@@ -1,5 +1,25 @@
 import sqlite3
 
+def get_connection():
+    return sqlite3.connect("diesel.db")
+
+def init_db():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS diesel (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date TEXT,
+            vehicle TEXT,
+            litres REAL,
+            amount REAL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+init_db()
+
 def add_diesel(barge, date, diesel):
     conn = sqlite3.connect("diesel.db")
     cursor = conn.cursor()
